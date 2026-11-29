@@ -108,7 +108,7 @@ The renderer carries data on the elements it emits, as attributes:
 | Attribute | On | Carries |
 |---|---|---|
 | `data-amounts` | ingredient `<span>` | the quantities as written |
-| `data-state` | tool `<span>` | tool state — word or magnitude |
+| `data-state` | tool `<span>` | tool state — word or magnitude; the span also shows it as text, in `culina-tool-state` |
 | `data-duration` | step `<li>` | the action's time field |
 | `data-produces` | step `<li>` | what the step creates (`_name`, joined) |
 | `data-cuisine` | the `<article>` | the `>> cuisine` value |
@@ -116,8 +116,8 @@ The renderer carries data on the elements it emits, as attributes:
 These are the theming API. Three example stylesheets in
 `crates/culina-site/css/` demonstrate what the hooks enable:
 
-- **`inline-measurements.css`** — amounts and tool states appear in the
-  step prose: "fry paste in wok (medium heat)…"
+- **`inline-measurements.css`** — amounts appear in the step prose:
+  "toast coriander (1 tsp), white peppercorn (1 tsp) in skillet (dry)…"
 - **`parallel-tracks.css`** — sections become side-by-side swimlanes;
   the parallelism visible at a glance
 - **`index-card.css`** — a 4×6 recipe-box card with cuisine-colored tab

@@ -1,9 +1,10 @@
-/* Inline measurements — the classic card plus amounts and tool states
-   shown in the step prose. Every ingredient ref shows its quantities,
-   every tool ref shows its state: "wok (medium heat)".
+/* Inline measurements — the classic card plus amounts shown in the
+   step prose. Every ingredient ref shows its quantities: "flour (1 cup)".
+   Tool state is step text in every style; this sheet only colors it to
+   match.
 
-   Same HTML as the default; the only difference is the two ::after
-   rules at the bottom. Drop in as your collection's culina.css. */
+   Same HTML as the default; the only difference is the rules at the
+   bottom. Drop in as your collection's culina.css. */
 
 :root {
   --paper: #fffdf6;
@@ -231,8 +232,8 @@ li.culina-recipe-index-item a:hover { text-decoration: underline; }
 
 /* ------------------------------------------------------------------
    The inline-measurement rules - the whole feature. The renderer
-   carried amounts and states as data attributes; CSS decides whether
-   the reader sees them in the steps at all.
+   carried amounts as data attributes; CSS decides whether the reader
+   sees them in the steps at all.
    ------------------------------------------------------------------ */
 
 .culina-ref-ingredient[data-amounts]::after {
@@ -242,8 +243,7 @@ li.culina-recipe-index-item a:hover { text-decoration: underline; }
   font-style: italic;
 }
 
-.culina-ref-tool[data-state]::after {
-  content: " (" attr(data-state) ")";
+.culina-tool-state {
   color: var(--accent);
   font-weight: 400;
   font-style: italic;

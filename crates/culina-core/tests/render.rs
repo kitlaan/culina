@@ -399,3 +399,101 @@ fn unsummable_uses_show_the_breakdown_as_the_amount() {
     );
     assert!(!html.contains("culina-ing-breakdown"), "{html}");
 }
+
+// --- Tool state (design.md, Tools): the worked cases, case for case ---
+
+/// One step after a setup that makes every thread the cases consume. The
+/// step's plain text, its HTML `<li>`, and its JSON-LD instruction.
+fn tool_case(step: &str) -> (String, String, String) {
+    let src = format!(
+        ">> title: T\n>> servings: 1\n\n:mix @{{flour|1 cup}} => _paste + _dough + _loaf.\n{step}\n"
+    );
+    let (doc, _, _) = prepare(&src, None).expect("case prepares");
+    let model = card(&doc);
+    let text = model
+        .sections
+        .last()
+        .unwrap()
+        .1
+        .last()
+        .unwrap()
+        .text
+        .clone();
+    let html = html_fragment(&model);
+    let li = html
+        .lines()
+        .rfind(|l| l.starts_with("<li class=\"culina-step\""))
+        .expect("a step li")
+        .to_string();
+    let json = jsonld(&model)["recipeInstructions"]
+        .as_array()
+        .and_then(|a| a.last())
+        .and_then(|v| v.as_str())
+        .expect("an instruction")
+        .to_string();
+    (text, li, json)
+}
+
+/// The state is the same text in every target: plain text, JSON-LD, and
+/// the HTML span, which also keeps `data-state`.
+fn assert_state_shows(step: &str, prose: &str, tool: &str, state: &str) {
+    let (text, li, json) = tool_case(step);
+    assert_eq!(text, prose);
+    assert_eq!(json, prose);
+    let span = format!(
+        "<span class=\"culina-ref culina-ref-tool\" data-state=\"{state}\">{tool} <span class=\"culina-tool-state\">({state})</span></span>"
+    );
+    assert!(li.contains(&span), "want {span}\nin {li}");
+}
+
+#[test]
+fn magnitude_state_shows_in_the_prose() {
+    assert_state_shows(
+        ":preheat #{oven|400F}.",
+        "preheat oven (400F).",
+        "oven",
+        "400F",
+    );
+}
+
+#[test]
+fn word_state_shows_in_the_prose() {
+    assert_state_shows(
+        ":fry _paste in #{wok|medium}.",
+        "fry paste in wok (medium).",
+        "wok",
+        "medium",
+    );
+}
+
+#[test]
+fn several_states_join_with_commas() {
+    assert_state_shows(
+        ":cover #{pot|lid on|low}.",
+        "cover pot (lid on, low).",
+        "pot",
+        "lid on, low",
+    );
+}
+
+#[test]
+fn sizes_show_in_the_prose_though_the_grid_drops_them() {
+    assert_state_shows(
+        ":spread _dough on #{sheet pan|18x13 in}.",
+        "spread dough on sheet pan (18x13 in).",
+        "sheet pan",
+        "18x13 in",
+    );
+}
+
+#[test]
+fn a_bare_tool_gets_no_parens() {
+    let (text, li, json) = tool_case(":slide _loaf into #oven.");
+    assert_eq!(text, "slide loaf into oven.");
+    assert_eq!(json, "slide loaf into oven.");
+    assert!(
+        li.contains("<span class=\"culina-ref culina-ref-tool\">oven</span>"),
+        "{li}"
+    );
+    assert!(!li.contains("culina-tool-state"), "{li}");
+}

@@ -360,12 +360,32 @@ fn step_model(step: &Step) -> StepModel {
     }
 }
 
-/// Segments → plain prose: refs as bare names, `=>` as "→", `+` as "+".
+/// A tool's state as the prose shows it, `(400F)` — or `None` for a bare
+/// tool. Ingredient amounts can hide in a step because the ingredient list
+/// carries them; tool state has no list, so every target prints it (the
+/// "Tools" rule in design.md).
+fn tool_state(values: &[String]) -> Option<String> {
+    (!values.is_empty()).then(|| format!("({})", values.join(", ")))
+}
+
+/// Segments → plain prose: refs as bare names, tools with their state,
+/// `=>` as "→", `+` as "+".
 fn fold_text(segments: &[SegModel]) -> String {
     let mut text = String::new();
     for seg in segments {
         match seg {
             SegModel::Prose(p) => text.push_str(p),
+            SegModel::Ref {
+                kind: RefKind::Tool,
+                name,
+                values,
+            } => {
+                text.push_str(name);
+                if let Some(s) = tool_state(values) {
+                    text.push(' ');
+                    text.push_str(&s);
+                }
+            }
             SegModel::Ref { name, .. } => text.push_str(name),
             SegModel::Arrow => text.push('→'),
             SegModel::Plus => text.push('+'),
@@ -594,8 +614,21 @@ pub fn html_fragment(card: &CardModel) -> String {
                                 ),
                                 RefKind::Thread => ("culina-ref-thread", String::new()),
                             };
+                            // The state is text, not only `data-state`; its
+                            // own span lets a stylesheet restyle it.
+                            let state = match kind {
+                                RefKind::Tool => tool_state(values)
+                                    .map(|s| {
+                                        format!(
+                                            " <span class=\"culina-tool-state\">{}</span>",
+                                            esc(&s)
+                                        )
+                                    })
+                                    .unwrap_or_default(),
+                                _ => String::new(),
+                            };
                             out.push_str(&format!(
-                                "<span class=\"culina-ref {class}\"{attr}>{}</span>",
+                                "<span class=\"culina-ref {class}\"{attr}>{}{state}</span>",
                                 esc(name)
                             ));
                         }

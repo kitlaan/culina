@@ -264,6 +264,23 @@ The core idea. Steps are nodes; products are threads.
 - Cook-mode derives a step's ambient conditions from tool-state history: the
   oven set at preheat holds through the bake. Print renderers need the same
   derivation, because the temp can sit sections away from its use.
+- **Tool state is prose, in every output.** A step shows a tool with state
+  as `name (state)`: `:preheat #{oven|400F}` reads "preheat oven (400F)".
+  A step can hide ingredient amounts, because the ingredient list carries
+  them. Tool state has no list, so a renderer that hides it loses the
+  temperature. All state shows, sizes too — the grid's settings-only
+  filter is for its cells, not for the prose. Plain text and JSON-LD carry
+  the same text; the HTML also keeps `data-state` for stylesheets.
+
+Worked cases:
+
+```
+:preheat #{oven|400F}.                     preheat oven (400F).
+:fry _paste in #{wok|medium}.              fry paste in wok (medium).
+:cover #{pot|lid on|low}.                  cover pot (lid on, low).
+:spread _dough on #{sheet pan|18x13 in}.   spread dough on sheet pan (18x13 in).
+:slide _loaf into #oven.                   slide loaf into oven.   no state, no parens
+```
 
 ### Prep: note or thread?
 

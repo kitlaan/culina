@@ -17,7 +17,7 @@ searching, rendering — read structure instead of guessing at prose.
 
 :mix @{butter|50 g}, @{garlic|2 cloves|minced} => _paste.
 :spread _paste on @{baguette|1}.
-:{bake|10 min} @baguette in #{oven|400F} until golden.
+:{bake|10 min|until golden} @baguette in #{oven|400F}.
 ```
 
 That file knows, as data:
@@ -32,8 +32,8 @@ That file knows, as data:
 - the bake step takes **10 minutes** (its `|` field classified as a time
   quantity) and the oven is **at 400°F** (tool state, which later steps
   inherit);
-- "until golden" is a lifted doneness span — a typed field whose contents
-  stay your words;
+- "until golden" is the step's doneness condition — a typed field whose
+  words stay yours, placed back into the sentence when it renders;
 - the recipe serves 4, so scaling has a baseline.
 
 Vagueness is a feature: "1 medium onion" stays a note; "110 g" is an

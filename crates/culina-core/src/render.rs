@@ -64,6 +64,9 @@ pub enum SegModel {
     },
     Arrow,
     Plus,
+    /// The action's doneness condition as written ("until doubled"), put
+    /// back into the sentence at `doneness::place`.
+    Condition(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -210,7 +213,8 @@ fn collect_ingredients(step: &Step, out: &mut Vec<Ingredient>) {
                         amounts.push(f.raw.clone());
                         use_amounts.extend(Amount::from_field(f));
                     }
-                    FieldKind::Note => notes.push(f.raw.clone()),
+                    // Tags never carry conditions; the arm keeps the match total.
+                    FieldKind::Note | FieldKind::Condition { .. } => notes.push(f.raw.clone()),
                 }
             }
             if let Some(alt) = t.alternatives.first() {
@@ -285,8 +289,31 @@ fn step_model(step: &Step) -> StepModel {
     };
 
     let mut raw = vec![SegModel::Prose(step.action.verb.clone())];
-    for seg in &step.head {
+    let cond = crate::doneness::condition(step).map(|f| f.raw.trim().to_string());
+    let at = crate::doneness::place(&step.head);
+    for (i, seg) in step.head.iter().enumerate() {
+        if i == at.seg {
+            if let Some(c) = &cond {
+                // Split the prose at the cue point; a sigil there (the
+                // arrow) is the point itself.
+                let after = match seg {
+                    Seg::Prose(p) => {
+                        raw.push(SegModel::Prose(p[..at.at].to_string()));
+                        Some(SegModel::Prose(p[at.at..].to_string()))
+                    }
+                    _ => None,
+                };
+                push_condition(&mut raw, c);
+                raw.push(after.unwrap_or_else(|| map(seg)));
+                continue;
+            }
+        }
         raw.push(map(seg));
+    }
+    if at.seg == step.head.len() {
+        if let Some(c) = &cond {
+            push_condition(&mut raw, c);
+        }
     }
     for cont in &step.continuations {
         raw.push(SegModel::Prose(" ".into()));
@@ -360,6 +387,25 @@ fn step_model(step: &Step) -> StepModel {
     }
 }
 
+/// Append the condition one space after the words before it, trimming the
+/// space that preceded the cue point ("in bowl " before `=>`).
+fn push_condition(raw: &mut Vec<SegModel>, cond: &str) {
+    while raw
+        .last()
+        .is_some_and(|s| matches!(s, SegModel::Prose(p) if p.trim().is_empty()))
+        && raw.len() > 1
+    {
+        raw.pop();
+    }
+    if let Some(SegModel::Prose(p)) = raw.last_mut() {
+        while p.ends_with(char::is_whitespace) {
+            p.pop();
+        }
+    }
+    raw.push(SegModel::Prose(" ".into()));
+    raw.push(SegModel::Condition(cond.to_string()));
+}
+
 /// A tool's state as the prose shows it, `(400F)` — or `None` for a bare
 /// tool. Ingredient amounts can hide in a step because the ingredient list
 /// carries them; tool state has no list, so every target prints it (the
@@ -389,6 +435,7 @@ fn fold_text(segments: &[SegModel]) -> String {
             SegModel::Ref { name, .. } => text.push_str(name),
             SegModel::Arrow => text.push('→'),
             SegModel::Plus => text.push('+'),
+            SegModel::Condition(c) => text.push_str(c),
         }
     }
     text.trim().to_string()
@@ -634,6 +681,10 @@ pub fn html_fragment(card: &CardModel) -> String {
                         }
                         SegModel::Arrow => out.push('→'),
                         SegModel::Plus => out.push('+'),
+                        SegModel::Condition(c) => out.push_str(&format!(
+                            "<span class=\"culina-condition\">{}</span>",
+                            esc(c)
+                        )),
                     }
                 }
                 out.push_str("</li>\n");

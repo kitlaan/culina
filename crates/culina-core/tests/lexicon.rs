@@ -1,6 +1,6 @@
 //! Phase 7 conformance: lexicons — channels, loading, the +s plural rule,
 //! overlay semantics, the document registry, language pre-scan, and the
-//! doneness lift.
+//! doneness marker.
 
 use culina_core::ast::{Block, Seg, Sigil};
 use culina_core::fmt::{canonicalize, canonicalize_with};
@@ -158,22 +158,15 @@ fn lang_prescan_falls_back_to_english() {
 }
 
 #[test]
-fn doneness_lift_attaches_prose_spans() {
+fn prose_until_is_not_lifted() {
+    // Conditions come from the braces only (design.md, Timing).
     let s = first_step(":bake _loaf in #oven until golden.\n");
-    assert_eq!(s.doneness, vec!["until golden.".to_string()]);
-
-    // "or until" rides the same marker; the span starts at the marker word.
-    let s = first_step(":bake _loaf, checking after 20 min or until deep golden.\n");
-    assert_eq!(s.doneness, vec!["until deep golden.".to_string()]);
-
-    // No marker, no lift.
-    let s = first_step(":mix @{flour|200 g} until-done markerless.\n");
-    assert!(s.doneness.is_empty());
+    assert!(s.action.fields.is_empty());
 }
 
 #[test]
 fn non_ascii_doneness_marker_does_not_panic() {
-    // A Thai marker must lift a span without slicing a char boundary.
+    // A Thai marker must match a condition without slicing a char boundary.
     let lex = Lexicon::from_toml(
         r#"
 [doneness]
@@ -181,9 +174,9 @@ words = ["จน"]
 "#,
     )
     .expect("overlay parses");
-    let doc = culina_core::parse::parse_with(":simmer _soup, จน hot.\n", &lex).expect("parse");
+    let doc = culina_core::parse::parse_with(":{simmer|จน hot} _soup.\n", &lex).expect("parse");
     match &doc.blocks[0] {
-        Block::Step(s) => assert_eq!(s.doneness, vec!["จน hot.".to_string()]),
+        Block::Step(s) => assert_eq!(s.action.fields[0].cue(), Some("hot")),
         other => panic!("expected a step, got {other:?}"),
     }
 }

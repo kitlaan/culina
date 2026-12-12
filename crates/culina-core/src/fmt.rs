@@ -60,6 +60,7 @@ pub fn prepare(
     dag::validate(&doc)?;
     let (errors, mut warnings) = crate::metadata::validate(&doc, &lex);
     warnings.extend(dag::warnings(&doc));
+    warnings.extend(crate::doneness::warnings(&doc, &lex));
     if let Some(e) = errors.into_iter().next() {
         return Err(e);
     }

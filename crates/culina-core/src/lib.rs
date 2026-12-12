@@ -7,6 +7,7 @@
 pub mod amounts;
 pub mod ast;
 pub mod dag;
+pub mod doneness;
 pub mod error;
 pub mod fields;
 pub mod fmt;

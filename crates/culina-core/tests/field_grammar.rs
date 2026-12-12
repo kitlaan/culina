@@ -184,9 +184,11 @@ fn action_time_fields_classify_as_time() {
 }
 
 #[test]
-fn action_conditions_and_tool_word_states_are_notes() {
+fn unmarked_action_notes_and_tool_word_states_are_notes() {
+    // Without the doneness marker an action note is a plain note.
     let s = first_step(":{rest|doubled} _dough\n");
     assert!(!s.action.fields[0].is_quantity());
+    assert!(!s.action.fields[0].is_condition());
 
     let t = first_hash(":x #{pot|lid on}\n");
     assert!(!t.fields[0].is_quantity());

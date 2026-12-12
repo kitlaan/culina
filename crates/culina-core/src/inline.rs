@@ -7,7 +7,7 @@
 
 use crate::ast::{Action, AltGroup, Continuation, Seg, Sigil, Step, Tag};
 use crate::error::{ParseError, Result};
-use crate::fields::{check_partition, classify, Field};
+use crate::fields::{check_partition, classify, mark_conditions, Field};
 use crate::lexicon::Lexicon;
 
 /// Characters that end a bare tag name or a bare verb. Everything else up to
@@ -38,62 +38,12 @@ pub fn parse_step(lex: &Lexicon, acc: &StepAcc) -> Result<Step> {
             })
         })
         .collect::<Result<Vec<_>>>()?;
-    let doneness = {
-        let all: Vec<&Seg> = head
-            .iter()
-            .chain(continuations.iter().flat_map(|c| c.segs.iter()))
-            .collect();
-        lift_doneness(lex, &all)
-    };
     Ok(Step {
         line_no: acc.line_no,
         action,
         head,
         continuations,
-        doneness,
     })
-}
-
-/// The doneness lift (design.md, Timing): lexicon markers ("until") found
-/// in prose attach their span to the step as a typed field — the frame is
-/// grammar, the contents stay folk. Prose itself is untouched.
-fn lift_doneness(lex: &Lexicon, segs: &[&Seg]) -> Vec<String> {
-    let mut out = Vec::new();
-    for seg in segs {
-        if let Seg::Prose(p) = seg {
-            for marker in &lex.doneness.words {
-                if let Some(span) = span_from_word(p, marker) {
-                    out.push(span);
-                }
-            }
-        }
-    }
-    out
-}
-
-/// Whole-word match on the marker; the span runs from it to the segment's
-/// end, trimmed of trailing whitespace only.
-fn span_from_word(text: &str, word: &str) -> Option<String> {
-    let bytes = text.as_bytes();
-    let w = word.as_bytes();
-    let is_sep = |b: u8| b.is_ascii_whitespace() || b".,;:!?()[]\"'".contains(&b);
-    // Char-boundary positions only: UTF-8 is self-synchronizing, so a byte
-    // match can never start mid-character — and slicing at a boundary keeps
-    // the span safe for non-ASCII markers.
-    for (i, _) in text.char_indices() {
-        if i + w.len() > bytes.len() {
-            return None;
-        }
-        if &bytes[i..i + w.len()] == w {
-            let before_ok = i == 0 || is_sep(bytes[i - 1]);
-            let after = i + w.len();
-            let after_ok = after >= bytes.len() || is_sep(bytes[after]);
-            if before_ok && after_ok {
-                return Some(text[i..].trim_end().to_string());
-            }
-        }
-    }
-    None
 }
 
 fn parse_action<'a>(lex: &Lexicon, line_no: usize, head: &'a str) -> Result<(Action, &'a str)> {
@@ -110,7 +60,8 @@ fn parse_action<'a>(lex: &Lexicon, line_no: usize, head: &'a str) -> Result<(Act
         if body.contains('{') {
             return Err(ParseError::StrayBraceInAction { line: line_no });
         }
-        let (verb, fields) = split_name_fields(lex, line_no, body)?;
+        let (verb, mut fields) = split_name_fields(lex, line_no, body)?;
+        mark_conditions(lex, line_no, &mut fields)?;
         if verb.is_empty() {
             return Err(ParseError::EmptyAction { line: line_no });
         }

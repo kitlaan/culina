@@ -27,18 +27,36 @@ pub struct Field {
 pub enum FieldKind {
     Quantity(Quantity),
     Note,
+    /// An action note that opens with a doneness marker (design.md, Timing):
+    /// `until doubled`. `cue` is the byte offset where the words after the
+    /// marker start. Only actions carry it; on a tag the same text is a note.
+    Condition {
+        cue: usize,
+    },
 }
 
 impl Field {
     pub fn quantity(&self) -> Option<&Quantity> {
         match &self.kind {
             FieldKind::Quantity(q) => Some(q),
-            FieldKind::Note => None,
+            FieldKind::Note | FieldKind::Condition { .. } => None,
         }
     }
 
     pub fn is_quantity(&self) -> bool {
         matches!(self.kind, FieldKind::Quantity(_))
+    }
+
+    pub fn is_condition(&self) -> bool {
+        matches!(self.kind, FieldKind::Condition { .. })
+    }
+
+    /// A condition's words after the marker: "doubled" for `until doubled`.
+    pub fn cue(&self) -> Option<&str> {
+        match self.kind {
+            FieldKind::Condition { cue } => Some(self.raw[cue..].trim_end()),
+            _ => None,
+        }
     }
 }
 
@@ -81,7 +99,7 @@ pub fn check_partition(line_no: usize, fields: &[Field]) -> Result<()> {
     let mut seen_note = false;
     for f in fields {
         match &f.kind {
-            FieldKind::Note => seen_note = true,
+            FieldKind::Note | FieldKind::Condition { .. } => seen_note = true,
             FieldKind::Quantity(_) if seen_note => {
                 return Err(ParseError::QuantityAfterNote {
                     line: line_no,
@@ -92,6 +110,54 @@ pub fn check_partition(line_no: usize, fields: &[Field]) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Reclassify an action's marker-led notes as conditions, and fail on a
+/// second one — two cues would render as "until a until b".
+pub fn mark_conditions(lex: &Lexicon, line_no: usize, fields: &mut [Field]) -> Result<()> {
+    let mut seen = false;
+    for f in fields.iter_mut() {
+        if !matches!(f.kind, FieldKind::Note) {
+            continue;
+        }
+        let Some(cue) = lex
+            .doneness
+            .words
+            .iter()
+            .find_map(|m| marker_prefix(&f.raw, m))
+        else {
+            continue;
+        };
+        if seen {
+            return Err(ParseError::SecondCondition {
+                line: line_no,
+                field: f.raw.clone(),
+            });
+        }
+        seen = true;
+        f.kind = FieldKind::Condition { cue };
+    }
+    Ok(())
+}
+
+/// Where the cue starts, if `raw` opens with `marker` as a whole word
+/// (ignoring case) followed by more words. The marker alone is no cue.
+pub fn marker_prefix(raw: &str, marker: &str) -> Option<usize> {
+    let start = raw.len() - raw.trim_start().len();
+    let text = &raw[start..];
+    // Walk chars, not bytes: lowercasing can change a char's byte length,
+    // so the prefix is cut at the marker's char count.
+    let n = marker.chars().count();
+    let end = text.char_indices().nth(n).map_or(text.len(), |(i, _)| i);
+    if text[..end].to_lowercase() != marker.to_lowercase() {
+        return None;
+    }
+    let rest = &text[end..];
+    let words = rest.trim_start();
+    if words.len() == rest.len() || words.trim_end().is_empty() {
+        return None; // glued ("untilX") or nothing after the marker
+    }
+    Some(start + end + (rest.len() - words.len()))
 }
 
 pub fn parse_quantity(lex: &Lexicon, raw: &str) -> Option<Quantity> {

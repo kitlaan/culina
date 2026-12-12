@@ -156,6 +156,12 @@ Worked cases:
 @{onion|1|about 110 g}           amount [1, ~110 g]       approx flag
 @{onion|diced}                   implicit 1, notes [diced]
 @{onion|diced|2}                 syntax error
+:{rest|12-14 hours|until doubled}  time [12-14 hours], condition [until doubled]
+:{rest|Until cool}               condition [Until cool]   marker ignores case
+:{rest|until}                    notes [until]            marker alone
+:{rest|overnight}                notes [overnight]        fuzzy duration
+@{dough|until doubled}           notes [until doubled]    conditions are on actions only
+:{rest|until a|until b}          syntax error             one condition per action
 ```
 
 ## Quantities and units
@@ -351,15 +357,37 @@ call — one opaque node that produces a thread:
 - Durations are time-classified fields on actions. Fuzzy durations ("overnight")
   are notes; the fuzzy-duration lexicon channel maps them (overnight ≈ 8–12 h)
   so cook-mode still gets timers.
-- Doneness stays folk, but the frame is lifted: the doneness-markers channel
-  recognizes "until X" spans and attaches them to the step as a typed field,
-  without interpreting X. "Until doubled" becomes a distinct card element
-  and a search target; the contents stay folklore. One sub-case is
-  machine-readable for free: a span containing a quantity ("until 165F
-  internal") parses via the ordinary quantity grammar — probe-thermometer
-  alarms, done-prediction against the timer. Zero new syntax; the braced form
-  already carried conditions (`:{rest|doubled}` — non-quantity `|` fields on
-  actions are conditions).
+- Doneness stays folk, but the frame is explicit. An action field that opens
+  with a doneness marker (`until`, from the lexicon's doneness channel) is the
+  step's **condition**: `:{rest|12-14 hours|until doubled}`. The parser does
+  not interpret the words after the marker. The marker matches as a whole
+  word, ignoring case; a field that is only the marker stays a note.
+- Other action notes are not conditions. `:{rest|overnight}` is a fuzzy
+  duration, and `:{rest|doubled}` is a plain note. The marker is what makes
+  the field a condition, so a fuzzy duration never reads as "until
+  overnight".
+- One condition per action. A second one is a syntax error; join the two in
+  one field (`until puffed and golden`).
+- Prose is not scanned for markers. "until golden" written in the sentence
+  stays prose; the braces are the only source of a condition. Explicit
+  marking was chosen over a lift from prose, because a prose "until" can
+  belong to a second verb in the step ("add … to flour, stir until
+  incorporated").
+- **Placement.** Renderers put the condition into the step's sentence as
+  written, before the head line's first `;`, `.` or `=>` outside
+  parentheses, or at the end of the head line. Commas do not count, because
+  they also separate ingredient lists, and a `.` before a digit is a decimal
+  point. The author controls the position
+  with punctuation: `:{rest|until cool} _loaf; then slice.` renders "rest
+  loaf until cool; then slice." Prose that must follow the cue goes after a
+  `;` or `.`.
+- **Lint.** A condition whose lead clause (the head prose before the
+  insertion point) also holds a marker word warns: the card would say the
+  cue twice.
+- A condition is not a duration. A grid or timer that falls back to a note
+  for the step's time skips conditions.
+- Deferred: a condition holding a quantity ("until 165F internal") stays
+  words for now. Parsing it for probe-thermometer alarms is future work.
 - Anchors ("the night before", "start the rice when the curry first simmers")
   stay prose hints. The DAG plus durations does the scheduling.
 
@@ -691,7 +719,7 @@ folklore.
 | Verbs | `knead` → behavior | timer rule, tense, card title |
 | Fuzzy durations | `overnight` → range | 8–12 h |
 | Approx prefixes | `about` → flag | (none) |
-| Doneness markers | `until` → span lift | (frame only; contents stay folk) |
+| Doneness markers | `until` → action condition | (frame only; contents stay folk) |
 | Date qualifiers | `circa` → pattern | parse marker |
 | Units | `glug` → magnitude | 30 ml |
 
@@ -846,6 +874,10 @@ and the `culina-grid` CLI):
   `high` or `lid on`; sizes such as `18x13 in` describe the tool and stay
   out), and the time; the authored sentence rides behind the verb. A timeless run of steps on one thing with no new input shares a
   column (`pour · stretch · dimple`); a timed step gets its own.
+- **A doneness condition prints** on its own line under the verb and the
+  time, without the marker (`rest 12-14 hours` / `at least doubled`): it
+  is the real stop signal, so print keeps it. A footer step keeps its cue
+  as written (`then rest until cool`).
 - **Setup steps head the grid** (`preheat oven 450F`). Setting a tool
   again mid-cook (`lower oven 375F`) is a change, so it rides the next
   step instead. **Trailing steps** with no ingredient, no time, and no

@@ -64,6 +64,9 @@ pub struct Op {
     pub temps: Vec<String>,
     /// The action's time field, or its fuzzy note ("overnight").
     pub time: Option<String>,
+    /// The doneness condition's words without the marker ("doubled"); the
+    /// cell's position already says "until".
+    pub cue: Option<String>,
     /// The authored sentence; the grid keeps only the verb, so renderers
     /// offer this on demand.
     pub prose: String,
@@ -143,7 +146,9 @@ fn parts(step: &Step) -> StepParts<'_> {
     p.time = fields
         .iter()
         .find(|f| f.quantity().is_some_and(|q| q.is_time()))
-        .or_else(|| fields.iter().find(|f| !f.is_quantity()))
+        // A fuzzy duration ("overnight") is a note and stands in for the
+        // time; a condition is not a duration.
+        .or_else(|| fields.iter().find(|f| matches!(f.kind, FieldKind::Note)))
         .map(|f| f.raw.clone());
     p
 }
@@ -232,7 +237,14 @@ pub fn grid(doc: &Document) -> GridModel {
     {
         end -= 1;
     }
-    model.footer = steps[end..].iter().map(|s| s.action.verb.clone()).collect();
+    // A footer step keeps its cue as written: "rest until cool".
+    model.footer = steps[end..]
+        .iter()
+        .map(|s| match crate::doneness::condition(s) {
+            Some(c) => format!("{} {}", s.action.verb, c.raw.trim()),
+            None => s.action.verb.clone(),
+        })
+        .collect();
 
     let mut nodes: Vec<Node> = Vec::new();
     // Tools a setup step has set. Setting one again ("lower oven 375F"
@@ -298,6 +310,9 @@ pub fn grid(doc: &Document) -> GridModel {
             verb: step.action.verb.clone(),
             temps: step_temps,
             time: p.time.clone(),
+            cue: crate::doneness::condition(step)
+                .and_then(|f| f.cue())
+                .map(str::to_string),
             prose: crate::render::step_text(step),
         };
 
@@ -675,6 +690,15 @@ pub fn html_grid_with(g: &GridModel, opts: &GridOptions) -> String {
                                 s.push_str(&format!(
                                     "{lead}<span class=\"culina-grid-time\">{}</span>",
                                     esc(t)
+                                ));
+                            }
+                            // The cue is the real stop signal, so print keeps
+                            // it: always its own line, under the chips.
+                            if let Some(cue) = &o.cue {
+                                chip_line = true;
+                                s.push_str(&format!(
+                                    "<br><span class=\"culina-grid-cue\">{}</span>",
+                                    esc(cue)
                                 ));
                             }
                             s

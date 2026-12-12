@@ -42,6 +42,9 @@ pub enum ParseError {
     #[error("line {line}: quantity after note — '{field}' must move before the notes, or silent demotion drops the amount from scaling")]
     QuantityAfterNote { line: usize, field: String },
 
+    #[error("line {line}: second condition '{field}' — an action takes one; join the cues in one field: until puffed and golden")]
+    SecondCondition { line: usize, field: String },
+
     #[error("line {line}: thread '{name}' was never created — a typo silently forks the graph")]
     ThreadNeverCreated { line: usize, name: String },
 
@@ -119,6 +122,7 @@ impl ParseError {
             | ParseError::UnterminatedBrace { line }
             | ParseError::StrayBraceInAction { line }
             | ParseError::QuantityAfterNote { line, .. }
+            | ParseError::SecondCondition { line, .. }
             | ParseError::ThreadNeverCreated { line, .. }
             | ParseError::ThreadEnded { line, .. }
             | ParseError::ThreadAlreadyLive { line, .. }

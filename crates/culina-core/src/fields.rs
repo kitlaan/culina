@@ -6,8 +6,8 @@
 //! by longest match, nothing left over. Otherwise it is a note. This
 //! full-consumption rule is what makes parse-or-note deterministic.
 //!
-//! Approx prefixes and the unit dictionary come from the lexicon
-//! (design.md, Lexicons); the partition rule is: quantities first, the
+//! Approx and lower-bound prefixes and the unit dictionary come from the
+//! lexicon (design.md, Lexicons); the partition rule is: quantities first, the
 //! first note ends the amount list, and a quantity after a note is a
 //! syntax error, not a demotion.
 
@@ -33,13 +33,16 @@ pub enum FieldKind {
     Condition {
         cue: usize,
     },
+    /// An action note that is a whole fuzzy-duration entry ("overnight").
+    /// Only actions carry it; on a tag the same text is a note.
+    Fuzzy,
 }
 
 impl Field {
     pub fn quantity(&self) -> Option<&Quantity> {
         match &self.kind {
             FieldKind::Quantity(q) => Some(q),
-            FieldKind::Note | FieldKind::Condition { .. } => None,
+            FieldKind::Note | FieldKind::Condition { .. } | FieldKind::Fuzzy => None,
         }
     }
 
@@ -49,6 +52,16 @@ impl Field {
 
     pub fn is_condition(&self) -> bool {
         matches!(self.kind, FieldKind::Condition { .. })
+    }
+
+    /// A time quantity or a fuzzy duration: what a grid or a timer reads as
+    /// the step's time (design.md, Timing).
+    pub fn is_duration(&self) -> bool {
+        match &self.kind {
+            FieldKind::Quantity(q) => q.is_time(),
+            FieldKind::Fuzzy => true,
+            _ => false,
+        }
     }
 
     /// A condition's words after the marker: "doubled" for `until doubled`.
@@ -63,6 +76,8 @@ impl Field {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Quantity {
     pub approx: bool,
+    /// A lower-bound prefix ("at least") opened the field.
+    pub at_least: bool,
     pub value: Value,
     /// `None` means a plain count (`@{egg|1}`).
     pub unit: Option<Unit>,
@@ -99,7 +114,7 @@ pub fn check_partition(line_no: usize, fields: &[Field]) -> Result<()> {
     let mut seen_note = false;
     for f in fields {
         match &f.kind {
-            FieldKind::Note | FieldKind::Condition { .. } => seen_note = true,
+            FieldKind::Note | FieldKind::Condition { .. } | FieldKind::Fuzzy => seen_note = true,
             FieldKind::Quantity(_) if seen_note => {
                 return Err(ParseError::QuantityAfterNote {
                     line: line_no,
@@ -112,30 +127,44 @@ pub fn check_partition(line_no: usize, fields: &[Field]) -> Result<()> {
     Ok(())
 }
 
-/// Reclassify an action's marker-led notes as conditions, and fail on a
-/// second one — two cues would render as "until a until b".
-pub fn mark_conditions(lex: &Lexicon, line_no: usize, fields: &mut [Field]) -> Result<()> {
-    let mut seen = false;
+/// Reclassify an action's notes: a marker-led note is a condition, a whole
+/// fuzzy-duration entry is a duration. Fail on a second of either — two
+/// cues would render as "until a until b", and two durations give a timer
+/// no one value.
+pub fn mark_action_fields(lex: &Lexicon, line_no: usize, fields: &mut [Field]) -> Result<()> {
+    let mut seen_condition = false;
+    let mut seen_duration = false;
     for f in fields.iter_mut() {
-        if !matches!(f.kind, FieldKind::Note) {
-            continue;
+        if matches!(f.kind, FieldKind::Note) {
+            if let Some(cue) = lex
+                .doneness
+                .words
+                .iter()
+                .find_map(|m| marker_prefix(&f.raw, m))
+            {
+                if seen_condition {
+                    return Err(ParseError::SecondCondition {
+                        line: line_no,
+                        field: f.raw.clone(),
+                    });
+                }
+                seen_condition = true;
+                f.kind = FieldKind::Condition { cue };
+                continue;
+            }
+            if lex.fuzzy(&f.raw).is_some() {
+                f.kind = FieldKind::Fuzzy;
+            }
         }
-        let Some(cue) = lex
-            .doneness
-            .words
-            .iter()
-            .find_map(|m| marker_prefix(&f.raw, m))
-        else {
-            continue;
-        };
-        if seen {
-            return Err(ParseError::SecondCondition {
-                line: line_no,
-                field: f.raw.clone(),
-            });
+        if f.is_duration() {
+            if seen_duration {
+                return Err(ParseError::SecondDuration {
+                    line: line_no,
+                    field: f.raw.clone(),
+                });
+            }
+            seen_duration = true;
         }
-        seen = true;
-        f.kind = FieldKind::Condition { cue };
     }
     Ok(())
 }
@@ -164,8 +193,13 @@ pub fn parse_quantity(lex: &Lexicon, raw: &str) -> Option<Quantity> {
     let chars: Vec<char> = raw.trim().chars().collect();
     let mut i = 0;
 
+    // One hedge at most: "about" or "at least", not both.
     let mut approx = false;
-    if let Some(len) = approx_prefix_len(lex, &chars) {
+    let mut at_least = false;
+    if let Some(len) = prefix_len(&lex.lower_bound.words, &chars) {
+        at_least = true;
+        i = len;
+    } else if let Some(len) = prefix_len(&lex.approx.words, &chars) {
         approx = true;
         i = len;
     }
@@ -183,15 +217,16 @@ pub fn parse_quantity(lex: &Lexicon, raw: &str) -> Option<Quantity> {
     }
     Some(Quantity {
         approx,
+        at_least,
         value,
         unit,
     })
 }
 
-fn approx_prefix_len(lex: &Lexicon, chars: &[char]) -> Option<usize> {
+fn prefix_len(words: &[String], chars: &[char]) -> Option<usize> {
     let word: &str = &chars.iter().collect::<String>();
     let mut best: Option<usize> = None;
-    for w in &lex.approx.words {
+    for w in words {
         if word.starts_with(w.as_str()) {
             let len = w.chars().count();
             if best.is_none_or(|b| len > b) {

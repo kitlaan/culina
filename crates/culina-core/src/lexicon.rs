@@ -5,7 +5,7 @@
 //! collection overlay → tool core, selected by `>> lang:`.
 //!
 //! Overlay semantics are word-level: an overlay entry replaces the core
-//! entry whole; list channels (approx, doneness, dates) union. Removal is
+//! entry whole; list channels (approx, lower-bound, doneness, dates) union. Removal is
 //! not supported — park that until a real collection needs it.
 
 use std::collections::HashMap;
@@ -26,6 +26,8 @@ pub struct Lexicon {
     pub lang: String,
     #[serde(default)]
     pub approx: WordList,
+    #[serde(default, rename = "lower-bound")]
+    pub lower_bound: WordList,
     #[serde(default)]
     pub doneness: WordList,
     #[serde(default)]
@@ -152,6 +154,9 @@ impl Lexicon {
     /// Overlay word-level: map entries replace whole, list channels union.
     pub fn overlay(mut self, over: &Lexicon) -> Lexicon {
         self.approx.words.extend(over.approx.words.iter().cloned());
+        self.lower_bound
+            .words
+            .extend(over.lower_bound.words.iter().cloned());
         self.doneness
             .words
             .extend(over.doneness.words.iter().cloned());
@@ -226,7 +231,13 @@ impl Lexicon {
         self.verbs.get(word)
     }
 
-    pub fn fuzzy(&self, word: &str) -> Option<&FuzzyDuration> {
-        self.fuzzy.get(word)
+    /// The fuzzy duration a whole field names, ignoring case and outer
+    /// space: "Overnight" is one, "a few min more" is not.
+    pub fn fuzzy(&self, field: &str) -> Option<&FuzzyDuration> {
+        let field = field.trim().to_lowercase();
+        self.fuzzy
+            .iter()
+            .find(|(k, _)| k.to_lowercase() == field)
+            .map(|(_, v)| v)
     }
 }

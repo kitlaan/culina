@@ -7,7 +7,7 @@
 
 use crate::ast::{Action, AltGroup, Continuation, Seg, Sigil, Step, Tag};
 use crate::error::{ParseError, Result};
-use crate::fields::{check_partition, classify, mark_conditions, Field};
+use crate::fields::{check_partition, classify, mark_action_fields, Field};
 use crate::lexicon::Lexicon;
 
 /// Characters that end a bare tag name or a bare verb. Everything else up to
@@ -61,7 +61,7 @@ fn parse_action<'a>(lex: &Lexicon, line_no: usize, head: &'a str) -> Result<(Act
             return Err(ParseError::StrayBraceInAction { line: line_no });
         }
         let (verb, mut fields) = split_name_fields(lex, line_no, body)?;
-        mark_conditions(lex, line_no, &mut fields)?;
+        mark_action_fields(lex, line_no, &mut fields)?;
         if verb.is_empty() {
             return Err(ParseError::EmptyAction { line: line_no });
         }

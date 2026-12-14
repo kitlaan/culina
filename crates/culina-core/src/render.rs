@@ -8,6 +8,8 @@
 //! unstyled, with stable `culina-*` classes as the theming hooks —
 //! collections style it with their own CSS.
 
+use std::collections::HashSet;
+
 use serde_json::json;
 
 use crate::amounts::{summarize, Amount, Summary};
@@ -43,8 +45,8 @@ pub struct StepModel {
     pub text: String,
     pub segments: Vec<SegModel>,
     /// The action's time-classified field, raw — the cook-mode hook
-    /// (`data-duration`). Fuzzy durations ("overnight") are notes and
-    /// stay absent.
+    /// (`data-duration`). Fuzzy durations ("overnight") have no number, so
+    /// they stay absent; a timer maps them through the lexicon.
     pub duration: Option<String>,
     /// Threads this step creates (`=> _dough`). The production clause is
     /// data, not prose — a traditional card never reads "→ base." The
@@ -64,8 +66,14 @@ pub enum SegModel {
     },
     Arrow,
     Plus,
+    /// An action's manner note as written ("coarsely"), at
+    /// `doneness::place`.
+    Manner(String),
+    /// The action's duration as written ("6 min", "overnight"), after the
+    /// manner notes; targets print it in parentheses.
+    Duration(String),
     /// The action's doneness condition as written ("until doubled"), put
-    /// back into the sentence at `doneness::place`.
+    /// back into the sentence at `doneness::place`, after the duration.
     Condition(String),
 }
 
@@ -136,8 +144,30 @@ pub fn card(doc: &Document) -> CardModel {
     for i in &mut ingredients {
         i.summary = summarize(&i.uses);
     }
+    // The plain text names a summed ingredient's portion, which only the
+    // whole recipe can tell.
+    let summed = summed_names(&ingredients);
+    for m in card.sections.iter_mut().flat_map(|(_, s)| s.iter_mut()) {
+        m.text = fold_text(&m.segments, &summed);
+    }
     card.ingredients = ingredients;
     card
+}
+
+/// Ingredients with two or more measured uses: their list line shows a
+/// total, so each step names its own portion (design.md, Aggregating).
+fn summed_names(ingredients: &[Ingredient]) -> HashSet<String> {
+    ingredients
+        .iter()
+        .filter(|i| i.uses.len() >= 2)
+        .map(|i| i.name.clone())
+        .collect()
+}
+
+/// `summed_names` for a whole document, for targets that build from the
+/// Document (the grid's hover text).
+pub(crate) fn summed_in(doc: &Document) -> HashSet<String> {
+    summed_names(&card(doc).ingredients)
 }
 
 /// What the ingredient list shows for an amount: the primary text, and a
@@ -213,8 +243,11 @@ fn collect_ingredients(step: &Step, out: &mut Vec<Ingredient>) {
                         amounts.push(f.raw.clone());
                         use_amounts.extend(Amount::from_field(f));
                     }
-                    // Tags never carry conditions; the arm keeps the match total.
-                    FieldKind::Note | FieldKind::Condition { .. } => notes.push(f.raw.clone()),
+                    // Tags never carry conditions or fuzzy durations; the arm
+                    // keeps the match total.
+                    FieldKind::Note | FieldKind::Condition { .. } | FieldKind::Fuzzy => {
+                        notes.push(f.raw.clone())
+                    }
                 }
             }
             if let Some(alt) = t.alternatives.first() {
@@ -253,9 +286,10 @@ fn collect_ingredients(step: &Step, out: &mut Vec<Ingredient>) {
 }
 
 /// A step's authored sentence, production clause split out — what the grid
-/// offers on demand behind each verb.
-pub(crate) fn step_text(step: &Step) -> String {
-    step_model(step).text
+/// offers on demand behind each verb. `summed` is `summed_in` of the step's
+/// document.
+pub(crate) fn step_text(step: &Step, summed: &HashSet<String>) -> String {
+    fold_text(&step_model(step).segments, summed)
 }
 
 /// One step's segment structure, plus the folded plain text. The production
@@ -289,12 +323,23 @@ fn step_model(step: &Step) -> StepModel {
     };
 
     let mut raw = vec![SegModel::Prose(step.action.verb.clone())];
-    let cond = crate::doneness::condition(step).map(|f| f.raw.trim().to_string());
+    // Every action field goes into the sentence, so the card says all the
+    // source says: manner notes, then the duration, then the condition.
+    let fields: Vec<SegModel> = crate::doneness::manner(step)
+        .map(|f| SegModel::Manner(f.raw.trim().to_string()))
+        .chain(
+            crate::doneness::duration(step).map(|f| SegModel::Duration(f.raw.trim().to_string())),
+        )
+        .chain(
+            crate::doneness::condition(step).map(|f| SegModel::Condition(f.raw.trim().to_string())),
+        )
+        .collect();
+    let mut fields = Some(fields).filter(|f| !f.is_empty());
     let at = crate::doneness::place(&step.head);
     for (i, seg) in step.head.iter().enumerate() {
         if i == at.seg {
-            if let Some(c) = &cond {
-                // Split the prose at the cue point; a sigil there (the
+            if let Some(f) = fields.take() {
+                // Split the prose at the insertion point; a sigil there (the
                 // arrow) is the point itself.
                 let after = match seg {
                     Seg::Prose(p) => {
@@ -303,17 +348,15 @@ fn step_model(step: &Step) -> StepModel {
                     }
                     _ => None,
                 };
-                push_condition(&mut raw, c);
+                push_fields(&mut raw, f);
                 raw.push(after.unwrap_or_else(|| map(seg)));
                 continue;
             }
         }
         raw.push(map(seg));
     }
-    if at.seg == step.head.len() {
-        if let Some(c) = &cond {
-            push_condition(&mut raw, c);
-        }
+    if let Some(f) = fields {
+        push_fields(&mut raw, f);
     }
     for cont in &step.continuations {
         raw.push(SegModel::Prose(" ".into()));
@@ -376,7 +419,8 @@ fn step_model(step: &Step) -> StepModel {
     }
 
     StepModel {
-        text: fold_text(&segments),
+        // `card` refolds with the summed portions; one step alone has none.
+        text: fold_text(&segments, &HashSet::new()),
         segments,
         duration: step
             .action
@@ -387,9 +431,10 @@ fn step_model(step: &Step) -> StepModel {
     }
 }
 
-/// Append the condition one space after the words before it, trimming the
-/// space that preceded the cue point ("in bowl " before `=>`).
-fn push_condition(raw: &mut Vec<SegModel>, cond: &str) {
+/// Append the action fields one space apart after the words before them,
+/// trimming the space that preceded the insertion point ("in bowl " before
+/// `=>`).
+fn push_fields(raw: &mut Vec<SegModel>, fields: Vec<SegModel>) {
     while raw
         .last()
         .is_some_and(|s| matches!(s, SegModel::Prose(p) if p.trim().is_empty()))
@@ -402,8 +447,10 @@ fn push_condition(raw: &mut Vec<SegModel>, cond: &str) {
             p.pop();
         }
     }
-    raw.push(SegModel::Prose(" ".into()));
-    raw.push(SegModel::Condition(cond.to_string()));
+    for f in fields {
+        raw.push(SegModel::Prose(" ".into()));
+        raw.push(f);
+    }
 }
 
 /// A tool's state as the prose shows it, `(400F)` — or `None` for a bare
@@ -414,9 +461,10 @@ fn tool_state(values: &[String]) -> Option<String> {
     (!values.is_empty()).then(|| format!("({})", values.join(", ")))
 }
 
-/// Segments → plain prose: refs as bare names, tools with their state,
-/// `=>` as "→", `+` as "+".
-fn fold_text(segments: &[SegModel]) -> String {
+/// Segments → plain prose: refs as bare names, tools with their state, a
+/// summed ingredient with its portion, `=>` as "→", `+` as "+". The plain
+/// text has no stylesheet to show `data-amounts`, so the portion is words.
+fn fold_text(segments: &[SegModel], summed: &HashSet<String>) -> String {
     let mut text = String::new();
     for seg in segments {
         match seg {
@@ -432,9 +480,18 @@ fn fold_text(segments: &[SegModel]) -> String {
                     text.push_str(&s);
                 }
             }
+            SegModel::Ref {
+                kind: RefKind::Ingredient,
+                name,
+                values,
+            } if !values.is_empty() && summed.contains(name) => {
+                text.push_str(&format!("{name} ({})", values.join(", ")));
+            }
             SegModel::Ref { name, .. } => text.push_str(name),
             SegModel::Arrow => text.push('→'),
             SegModel::Plus => text.push('+'),
+            SegModel::Manner(m) => text.push_str(m),
+            SegModel::Duration(d) => text.push_str(&format!("({d})")),
             SegModel::Condition(c) => text.push_str(c),
         }
     }
@@ -476,10 +533,10 @@ pub fn jsonld(card: &CardModel) -> serde_json::Value {
                 .collect::<Vec<_>>()),
         );
     }
-    let steps: Vec<&str> = card
+    let steps: Vec<String> = card
         .sections
         .iter()
-        .flat_map(|(_, s)| s.iter().map(|m| m.text.as_str()))
+        .flat_map(|(_, s)| s.iter().map(|m| upper_first(&m.text)))
         .collect();
     if !steps.is_empty() {
         obj.insert("recipeInstructions".into(), json!(steps));
@@ -500,12 +557,21 @@ pub fn jsonld(card: &CardModel) -> serde_json::Value {
     v
 }
 
-fn ingredient_line(i: &Ingredient) -> String {
-    let mut line = i.name.clone();
-    if let (Some(amounts), _) = amount_display(i) {
-        line.push_str(": ");
-        line.push_str(&amounts);
+/// A JSON-LD step starts a sentence; the card keeps the author's case.
+fn upper_first(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(c) => c.to_uppercase().chain(chars).collect(),
+        None => String::new(),
     }
+}
+
+/// Amount first, as a recipe list reads: "290 g whole milk".
+fn ingredient_line(i: &Ingredient) -> String {
+    let mut line = match amount_display(i) {
+        (Some(amounts), _) => format!("{amounts} {}", i.name),
+        _ => i.name.clone(),
+    };
     if !i.notes.is_empty() {
         line.push_str(", ");
         line.push_str(&i.notes.join(", "));
@@ -681,6 +747,12 @@ pub fn html_fragment(card: &CardModel) -> String {
                         }
                         SegModel::Arrow => out.push('→'),
                         SegModel::Plus => out.push('+'),
+                        SegModel::Manner(m) => out
+                            .push_str(&format!("<span class=\"culina-manner\">{}</span>", esc(m))),
+                        SegModel::Duration(d) => out.push_str(&format!(
+                            "<span class=\"culina-duration\">({})</span>",
+                            esc(d)
+                        )),
                         SegModel::Condition(c) => out.push_str(&format!(
                             "<span class=\"culina-condition\">{}</span>",
                             esc(c)

@@ -1,7 +1,8 @@
-//! Doneness conditions (design.md, Timing): where a step's condition goes
-//! in its sentence, and the lint for a cue written twice. Renderers and the
-//! lint share `place`, so the clause the lint checks is the clause the card
-//! prints the cue after.
+//! Action fields in the sentence (design.md, Timing): a step's duration,
+//! manner notes, and doneness condition, where they go in its sentence, and
+//! the lint for a cue written twice. Renderers and the lint share `place`,
+//! so the clause the lint checks is the clause the card prints the cue
+//! after.
 
 use crate::ast::{Document, Seg, Step};
 use crate::fields::Field;
@@ -13,7 +14,22 @@ pub fn condition(step: &Step) -> Option<&Field> {
     step.action.fields.iter().find(|f| f.is_condition())
 }
 
-/// Where the condition goes: before byte `at` of head segment `seg`.
+/// The step's duration — a time quantity or a fuzzy entry (at most one;
+/// the parser rejects a second).
+pub fn duration(step: &Step) -> Option<&Field> {
+    step.action.fields.iter().find(|f| f.is_duration())
+}
+
+/// The action's other fields, in the author's order: manner notes
+/// ("coarsely"), and any quantity that is not a time.
+pub fn manner(step: &Step) -> impl Iterator<Item = &Field> {
+    step.action
+        .fields
+        .iter()
+        .filter(|f| !f.is_duration() && !f.is_condition())
+}
+
+/// Where the action fields go: before byte `at` of head segment `seg`.
 /// `seg == head.len()` means the end of the head line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Place {

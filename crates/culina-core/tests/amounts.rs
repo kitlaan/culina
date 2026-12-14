@@ -121,3 +121,11 @@ fn a_total_no_fraction_can_state_is_dropped() {
     assert_eq!(s.total, None);
     assert_eq!(s.breakdown, "1/7 cup + 1/7 cup");
 }
+
+#[test]
+fn a_lower_bound_makes_the_total_a_hedge() {
+    assert_eq!(
+        sum(&[&["at least 1 tsp"], &["1 tsp"]]).total.as_deref(),
+        Some("~2 tsp")
+    );
+}

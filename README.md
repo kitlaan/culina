@@ -30,8 +30,8 @@ That file knows, as data:
   ```
 
 - the bake step takes **10 minutes** (its `|` field classified as a time
-  quantity) and the oven is **at 400°F** (tool state, which later steps
-  inherit);
+  quantity, which the card prints in the sentence as "(10 min)") and the
+  oven is **at 400°F** (tool state, which later steps inherit);
 - "until golden" is the step's doneness condition — a typed field whose
   words stay yours, placed back into the sentence when it renders;
 - the recipe serves 4, so scaling has a baseline.
@@ -113,6 +113,10 @@ The renderer carries data on the elements it emits, as attributes:
 | `data-produces` | step `<li>` | what the step creates (`_name`, joined) |
 | `data-cuisine` | the `<article>` | the `>> cuisine` value |
 
+The action's fields ride spans in the step's sentence: `culina-manner`
+("coarsely"), `culina-duration` ("(10 min)"), and `culina-condition`
+("until golden").
+
 These are the theming API. Three example stylesheets in
 `crates/culina-site/css/` demonstrate what the hooks enable:
 
@@ -142,7 +146,8 @@ This repo is a spec and its reference implementation in one tree:
   (croissants, red curry). They are conformance tests and are
   byte-canonical: `culinafmt` is a no-op on both.
 - **`crates/culina-core/lexicons/`** — the embedded English lexicon.
-  Channels (units, verbs, fuzzy durations, doneness markers) as TOML;
+  Channels (units, verbs, fuzzy durations, approx and lower-bound
+  prefixes, doneness markers) as TOML;
   collections overlay with `--lexicon`, documents register units with
   `>> unit: verre = 90 ml`.
 

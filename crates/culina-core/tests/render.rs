@@ -123,7 +123,7 @@ fn steps_carry_their_durations() {
         html.contains("data-duration=\"10 min\""),
         "cook-mode hook: {html}"
     );
-    // Fuzzy durations are notes — no hook, no invented timer.
+    // A fuzzy duration has no number — no hook, no invented timer.
     let html =
         fragment(">> title: T\n>> servings: 1\n\n:mix @{flour|1 cup} => _dough.\n:{rest|overnight} _dough.\n");
     assert!(!html.contains("data-duration"), "{html}");
@@ -138,7 +138,7 @@ fn production_clause_is_data_not_prose() {
     let toss = &model.sections[0].1[0];
     assert!(
         toss.text
-            .ends_with("fish sauce. (start this before the paste; it needs 15 min)"),
+            .ends_with("fish sauce (1 tbsp). (start this before the paste; it needs 15 min)"),
         "period + continuation: {:?}",
         toss.text
     );
@@ -434,12 +434,19 @@ fn tool_case(step: &str) -> (String, String, String) {
     (text, li, json)
 }
 
+/// JSON-LD starts each step with a capital; the card keeps the author's case.
+fn upper_first(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+}
+
 /// The state is the same text in every target: plain text, JSON-LD, and
 /// the HTML span, which also keeps `data-state`.
 fn assert_state_shows(step: &str, prose: &str, tool: &str, state: &str) {
     let (text, li, json) = tool_case(step);
     assert_eq!(text, prose);
-    assert_eq!(json, prose);
+    assert_eq!(json, upper_first(prose));
     let span = format!(
         "<span class=\"culina-ref culina-ref-tool\" data-state=\"{state}\">{tool} <span class=\"culina-tool-state\">({state})</span></span>"
     );
@@ -490,7 +497,7 @@ fn sizes_show_in_the_prose_though_the_grid_drops_them() {
 fn a_bare_tool_gets_no_parens() {
     let (text, li, json) = tool_case(":slide _loaf into #oven.");
     assert_eq!(text, "slide loaf into oven.");
-    assert_eq!(json, "slide loaf into oven.");
+    assert_eq!(json, "Slide loaf into oven.");
     assert!(
         li.contains("<span class=\"culina-ref culina-ref-tool\">oven</span>"),
         "{li}"

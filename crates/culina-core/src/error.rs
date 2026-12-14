@@ -45,6 +45,11 @@ pub enum ParseError {
     #[error("line {line}: second condition '{field}' — an action takes one; join the cues in one field: until puffed and golden")]
     SecondCondition { line: usize, field: String },
 
+    #[error(
+        "line {line}: second duration '{field}' — an action takes one; keep the one the cook times"
+    )]
+    SecondDuration { line: usize, field: String },
+
     #[error("line {line}: thread '{name}' was never created — a typo silently forks the graph")]
     ThreadNeverCreated { line: usize, name: String },
 
@@ -123,6 +128,7 @@ impl ParseError {
             | ParseError::StrayBraceInAction { line }
             | ParseError::QuantityAfterNote { line, .. }
             | ParseError::SecondCondition { line, .. }
+            | ParseError::SecondDuration { line, .. }
             | ParseError::ThreadNeverCreated { line, .. }
             | ParseError::ThreadEnded { line, .. }
             | ParseError::ThreadAlreadyLive { line, .. }

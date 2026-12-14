@@ -161,9 +161,9 @@ li.culina-step::marker {
   color: var(--accent); font-weight: 400; font-style: italic;
 }
 
-/* Step durations show inline on the card — the cook needs them visible. */
-li.culina-step[data-duration]::after {
-  content: " (" attr(data-duration) ")";
+/* The sentence carries each step's duration; the card marks it in the
+   accent so the cook finds it at a glance. */
+.culina-duration {
   color: var(--accent);
   font-weight: 400;
   font-style: italic;

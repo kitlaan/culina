@@ -3,19 +3,25 @@
 # Channels per design.md (Lexicons). Resolution order: document registry
 # (">> unit: verre = 90 ml") -> collection overlay -> this core. Overlays
 # replace word-level: an overlay entry replaces the core entry whole;
-# list channels (approx, doneness, dates) union.
+# list channels (approx, lower-bound, doneness, dates) union.
 #
 # Matching rules:
 # - unit input spellings are the key, short, and long, each plus its +s
 #   plural ("2 hours" matches "hour")
-# - fuzzy and verb words match whole words only
-# - everything is case-sensitive; lexicons are per-language, lowercase
-#   by convention
+# - verb words match whole words only; a fuzzy entry matches a whole
+#   action field ("a few min", not "a few min more")
+# - doneness markers and fuzzy entries ignore case; the rest is
+#   case-sensitive. Lexicons are per-language, lowercase by convention
 
 lang = "en"
 
 [approx]
 words = ["about", "around", "roughly", "approximately", "~"]
+
+# Lower-bound prefixes: "at least 1 hour" is a 1-hour duration that may
+# run longer.
+[lower-bound]
+words = ["at least"]
 
 [doneness]
 words = ["until"]
@@ -30,6 +36,8 @@ words = ["circa", "by", "early", "late"]
 # Ranges in minutes; cook-mode shows them as timer suggestions.
 overnight = { min = 480, max = 720, note = "fridge rest, not counter" }
 "a few hours" = { min = 120, max = 240 }
+"a few min" = { min = 2, max = 5 }
+"a few minutes" = { min = 2, max = 5 }
 
 # timer: whether duration fields on this action become timers (default
 # true). tense: base, 3rd person, past, participle.

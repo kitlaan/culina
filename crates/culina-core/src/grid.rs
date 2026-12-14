@@ -62,8 +62,11 @@ pub struct Op {
     /// Tool settings the cook makes: temperatures ("450F") and word states
     /// ("high", "lid on").
     pub temps: Vec<String>,
-    /// The action's time field, or its fuzzy note ("overnight").
+    /// The action's duration: a time field or a fuzzy one ("overnight").
     pub time: Option<String>,
+    /// Manner notes ("coarsely"); they ride with the verb, never in the
+    /// time slot.
+    pub manner: Vec<String>,
     /// The doneness condition's words without the marker ("doubled"); the
     /// cell's position already says "until".
     pub cue: Option<String>,
@@ -142,14 +145,7 @@ fn parts(step: &Step) -> StepParts<'_> {
             }
         }
     }
-    let fields = &step.action.fields;
-    p.time = fields
-        .iter()
-        .find(|f| f.quantity().is_some_and(|q| q.is_time()))
-        // A fuzzy duration ("overnight") is a note and stands in for the
-        // time; a condition is not a duration.
-        .or_else(|| fields.iter().find(|f| matches!(f.kind, FieldKind::Note)))
-        .map(|f| f.raw.clone());
+    p.time = crate::doneness::duration(step).map(|f| f.raw.clone());
     p
 }
 
@@ -224,6 +220,7 @@ pub fn grid(doc: &Document) -> GridModel {
     }
 
     let steps: Vec<&Step> = doc.steps().collect();
+    let summed = crate::render::summed_in(doc);
     let all: Vec<StepParts> = steps.iter().map(|s| parts(s)).collect();
 
     // The tail of steps with no ingredient, no time, and no join (serve,
@@ -237,12 +234,16 @@ pub fn grid(doc: &Document) -> GridModel {
     {
         end -= 1;
     }
-    // A footer step keeps its cue as written: "rest until cool".
+    // A footer step keeps its manner and cue as written: "chop coarsely",
+    // "rest until cool".
     model.footer = steps[end..]
         .iter()
-        .map(|s| match crate::doneness::condition(s) {
-            Some(c) => format!("{} {}", s.action.verb, c.raw.trim()),
-            None => s.action.verb.clone(),
+        .map(|s| {
+            std::iter::once(s.action.verb.as_str())
+                .chain(crate::doneness::manner(s).map(|f| f.raw.trim()))
+                .chain(crate::doneness::condition(s).map(|f| f.raw.trim()))
+                .collect::<Vec<_>>()
+                .join(" ")
         })
         .collect();
 
@@ -310,10 +311,13 @@ pub fn grid(doc: &Document) -> GridModel {
             verb: step.action.verb.clone(),
             temps: step_temps,
             time: p.time.clone(),
+            manner: crate::doneness::manner(step)
+                .map(|f| f.raw.trim().to_string())
+                .collect(),
             cue: crate::doneness::condition(step)
                 .and_then(|f| f.cue())
                 .map(str::to_string),
-            prose: crate::render::step_text(step),
+            prose: crate::render::step_text(step, &summed),
         };
 
         let target = if p.ingredients.is_empty()
@@ -668,6 +672,12 @@ pub fn html_grid_with(g: &GridModel, opts: &GridOptions) -> String {
                                 esc(&o.prose),
                                 esc(&o.verb)
                             );
+                            for m in &o.manner {
+                                s.push_str(&format!(
+                                    " <span class=\"culina-grid-manner\">{}</span>",
+                                    esc(m)
+                                ));
+                            }
                             for t in &o.temps {
                                 let lead = if lines && !chip_line {
                                     chip_line = true;

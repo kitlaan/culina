@@ -138,6 +138,9 @@ Rules that follow:
   `~` — per-language lexicon): it strips and sets an approx flag, and the
   quantity inside still parses. `:{rest|about 1 hour}` keeps its timer;
   renderers print the hedge.
+- A **lower-bound prefix** (`at least`, its own lexicon channel) works the
+  same way and sets a lower-bound flag: `:{cool|at least 1 hour}` is a
+  1-hour duration that may run longer.
 - `%` forces a quantity with an unknown unit: `@{flour|1%glug|sifted}`.
   Without it, an unknown unit word demotes the whole field to a note and the
   amount vanishes.
@@ -160,8 +163,12 @@ Worked cases:
 :{rest|Until cool}               condition [Until cool]   marker ignores case
 :{rest|until}                    notes [until]            marker alone
 :{rest|overnight}                notes [overnight]        fuzzy duration
+:{cool|at least 1 hour}          time [≥1 hour]           lower-bound flag
+:{chop|coarsely}                 notes [coarsely]         manner
+:{rest|a couple of hours}        notes [a couple of hours]  manner: not in the lexicon
 @{dough|until doubled}           notes [until doubled]    conditions are on actions only
 :{rest|until a|until b}          syntax error             one condition per action
+:{rest|8 hours|overnight}        syntax error             one duration per action
 ```
 
 ## Quantities and units
@@ -212,7 +219,7 @@ water ........ 2 3/4 cups + 1 tbsp + 1 tsp, 680 g
   eighths; otherwise it totals in short decimals (`680 g`). A total no
   measure can state exactly is dropped, never rounded.
 - **Ranges add bound by bound**; `2-3 tbsp` plus `1 tbsp` is `3-4 tbsp`.
-  An `about` hedge on any use makes the total `~`.
+  An `about` hedge or an `at least` bound on any use makes the total `~`.
 - **One measured use shows as written**, with no total or breakdown. When
   no bucket totals, the breakdown stands in as the amount. Uses with no
   amount add nothing and are not listed.
@@ -222,7 +229,10 @@ steps that name a summed ingredient show their own portion inline
 (`water (1/3 cup, 80 g)`). The renderer marks those refs
 `culina-ref-summed` — only ingredients with two or more measured uses —
 and the amounts ride `data-amounts` as ever; the stylesheet decides how
-they show.
+they show. The plain step text (JSON-LD, the grid's hover) has no
+stylesheet, so it writes the portion of a summed ingredient in the same
+form, `water (1/3 cup, 80 g)`, and no other amount: the list already
+gives each one-use amount.
 
 The sum lives in `culina-core` (`amounts::summarize`) so the scaling
 engine can reuse it; the renderer is its first caller. The HTML carries
@@ -354,17 +364,28 @@ call — one opaque node that produces a thread:
 
 ## Timing, doneness, anchors
 
-- Durations are time-classified fields on actions. Fuzzy durations ("overnight")
-  are notes; the fuzzy-duration lexicon channel maps them (overnight ≈ 8–12 h)
-  so cook-mode still gets timers.
+- An action field is one of three kinds, and the lexicon alone decides
+  which. No code guesses from the words, so a new language is new
+  lexicon data, not new rules.
+  - **Duration:** a time-classified quantity (`6 min`, `about 1 hour`,
+    `at least 1 hour`), or a note that is a whole entry of the
+    fuzzy-duration channel, ignoring case (`overnight` ≈ 8–12 h). The
+    fuzzy map gives cook-mode its timer range.
+  - **Condition:** a note that opens with a doneness marker (below).
+  - **Manner:** every other note (`coarsely`). A duration phrase the
+    lexicon does not know (`a couple of hours`) is manner until the
+    lexicon learns it. The miss costs little: the sentence still says it
+    (see Placement); only the grid slot and the timer differ.
+- One duration per action. A second one is a syntax error, also a time
+  beside a fuzzy duration (`:{rest|8 hours|overnight}`).
 - Doneness stays folk, but the frame is explicit. An action field that opens
   with a doneness marker (`until`, from the lexicon's doneness channel) is the
   step's **condition**: `:{rest|12-14 hours|until doubled}`. The parser does
   not interpret the words after the marker. The marker matches as a whole
   word, ignoring case; a field that is only the marker stays a note.
 - Other action notes are not conditions. `:{rest|overnight}` is a fuzzy
-  duration, and `:{rest|doubled}` is a plain note. The marker is what makes
-  the field a condition, so a fuzzy duration never reads as "until
+  duration, and `:{rest|doubled}` is a manner note. The marker is what
+  makes the field a condition, so a fuzzy duration never reads as "until
   overnight".
 - One condition per action. A second one is a syntax error; join the two in
   one field (`until puffed and golden`).
@@ -373,19 +394,40 @@ call — one opaque node that produces a thread:
   marking was chosen over a lift from prose, because a prose "until" can
   belong to a second verb in the step ("add … to flour, stir until
   incorporated").
-- **Placement.** Renderers put the condition into the step's sentence as
-  written, before the head line's first `;`, `.` or `=>` outside
-  parentheses, or at the end of the head line. Commas do not count, because
-  they also separate ingredient lists, and a `.` before a digit is a decimal
-  point. The author controls the position
-  with punctuation: `:{rest|until cool} _loaf; then slice.` renders "rest
-  loaf until cool; then slice." Prose that must follow the cue goes after a
-  `;` or `.`.
+- **Placement.** Renderers put every action field into the step's sentence
+  as written, so the card says all that the source says. The fields go at
+  one insertion point: before the head line's first `;`, `.` or `=>`
+  outside parentheses, or at the end of the head line. Commas do not
+  count, because they also separate ingredient lists, and a `.` before a
+  digit is a decimal point. The author controls the position with
+  punctuation: `:{rest|until cool} _loaf; then slice.` renders "rest loaf
+  until cool; then slice." Prose that must follow the cue goes after a `;`
+  or `.`.
+- **Order at the insertion point:** the manner notes bare, in the author's
+  order; then the duration in parentheses; then the condition. The
+  parentheses carry no grammar, so no language needs a connective word
+  ("for") or an exception ("for overnight"):
+
+  ```
+  :{mix|6 min} @{salt|9 g} slowly into _dough at medium speed.
+      mix salt slowly into dough at medium speed (6 min).
+  :{bake|30-40 min|until the internal temp is 210F} _loaves at #{oven|375F}; check with a probe.
+      bake loaves at oven (375F) (30-40 min) until the internal temp is 210F; check with a probe.
+  :{chop|coarsely} _{toasted pecans} => _{chopped pecans}.
+      chop toasted pecans coarsely.
+  ```
+
+- A duration right after a tool state reads as two parentheses (`oven
+  (375F) (30-40 min)`). That is accepted: it is clear, and a merged form
+  would make the time read as a tool setting.
+- A quantity duration also rides `data-duration` on the step, as written:
+  the hook for timers. A fuzzy duration does not; a timer maps it through
+  the lexicon.
 - **Lint.** A condition whose lead clause (the head prose before the
   insertion point) also holds a marker word warns: the card would say the
   cue twice.
-- A condition is not a duration. A grid or timer that falls back to a note
-  for the step's time skips conditions.
+- A condition is not a duration, and neither is a manner note. A grid or a
+  timer takes the step's time from its duration only.
 - Deferred: a condition holding a quantity ("until 165F internal") stays
   words for now. Parsing it for probe-thermometer alarms is future work.
 - Anchors ("the night before", "start the rice when the curry first simmers")
@@ -623,6 +665,22 @@ time (`summary` → `description`, `date` → `datePublished`, `cuisine` →
 `lang` → `inLanguage`). Renaming keys to match an SEO schema is tail wagging
 dog.
 
+JSON-LD has no one reader in mind, so it has one rule: **it says nothing
+less than the source**, and it adds structure only when the card model
+already holds it.
+
+- `recipeInstructions` is the plain step text: the sentence with its
+  manner notes, duration, and condition (see
+  [Placement](#timing-doneness-anchors)), plus the portion of each summed
+  ingredient. Its first letter is upper case; the card keeps the author's
+  case.
+- `recipeIngredient` puts the amount first, as a recipe list reads:
+  `290 g whole milk`.
+- Rejected: `HowToStep` with `timeRequired`, and `prepTime` / `cookTime`
+  from step times. ISO 8601 durations have no range, hedge, or lower
+  bound, so `30-40 min` would need an invented value. `totalTime` waits
+  for the critical-path total.
+
 ## Provenance and dates
 
 The work-vs-rendition split: the dish lives in the cultural commons; a file is
@@ -719,6 +777,7 @@ folklore.
 | Verbs | `knead` → behavior | timer rule, tense, card title |
 | Fuzzy durations | `overnight` → range | 8–12 h |
 | Approx prefixes | `about` → flag | (none) |
+| Lower-bound prefixes | `at least` → flag | (none) |
 | Doneness markers | `until` → action condition | (frame only; contents stay folk) |
 | Date qualifiers | `circa` → pattern | parse marker |
 | Units | `glug` → magnitude | 30 ml |
@@ -729,7 +788,8 @@ One resolution order, every channel:
 > language) → miss, and the word degrades to prose.
 
 Seed contents are deliberately tiny — the English core ships `overnight`
-(8–12 h) and `a few hours` (2–4 h) for fuzzy durations. Everything else is
+(8–12 h), `a few hours` (2–4 h), and `a few min` / `a few minutes`
+(2–5 min) for fuzzy durations. Everything else is
 prose until the ecosystem grows it.
 
 ### Lexicon files
@@ -738,11 +798,14 @@ prose until the ecosystem grows it.
   sections. The English core is embedded in the tool; collections pass an
   overlay (`culinafmt --lexicon path.toml`).
 - Overlay semantics are word-level: a map entry replaces the core entry
-  whole, a missing word is added, and list channels (approx, doneness,
-  dates) union. Removal is not supported until a real collection needs it.
+  whole, a missing word is added, and list channels (approx, lower-bound,
+  doneness, dates) union. Removal is not supported until a real collection
+  needs it.
 - Matching: unit input spellings are the key, `short`, `long`, and `alt`
   forms, each plus its `+s` plural ("2 hours" matches "hour"); one spelling
-  maps to exactly one unit. Fuzzy and verb words match whole words only.
+  maps to exactly one unit. Verb words match whole words only. A fuzzy
+  entry matches a whole field, not a word in one: `a few min` is a
+  duration, `a few min more` is manner.
 - `>> unit: verre = 90 ml` registers through existing units — 90 × ml's
   factor — so the registry needs no data format of its own.
 - `note` is a standard optional field on any entry: seed wisdom is data
@@ -843,7 +906,7 @@ timing, structure:
 
 | Style | Quantities | Prose | Timing | Structure |
 |---|---|---|---|---|
-| Traditional card | aggregated list up front | authored, numbered | absent | absent |
+| Traditional card | aggregated list up front | authored, numbered | in sentences, parenthesized | absent |
 | CfE grid | inline per step, aligned to first use | generated imperatives | inline | indentation |
 | Inline info | embedded in sentences | authored, units normalized | in sentences | absent |
 | Cook-mode cards | per card | authored fragments | timers | branching UI |
@@ -872,7 +935,9 @@ and the `culina-grid` CLI):
 - **The grid keeps the verb, not the sentence.** A cell shows the action,
   the tool settings a cook makes (temperatures, and word states such as
   `high` or `lid on`; sizes such as `18x13 in` describe the tool and stay
-  out), and the time; the authored sentence rides behind the verb. A timeless run of steps on one thing with no new input shares a
+  out), and the duration; the authored sentence rides behind the verb.
+  Manner notes ride with the verb (`chop coarsely`), never in the time
+  slot. A timeless run of steps on one thing with no new input shares a
   column (`pour · stretch · dimple`); a timed step gets its own.
 - **A doneness condition prints** on its own line under the verb and the
   time, without the marker (`rest 12-14 hours` / `at least doubled`): it
@@ -880,8 +945,9 @@ and the `culina-grid` CLI):
   as written (`then rest until cool`).
 - **Setup steps head the grid** (`preheat oven 450F`). Setting a tool
   again mid-cook (`lower oven 375F`) is a change, so it rides the next
-  step instead. **Trailing steps** with no ingredient, no time, and no
-  join (`serve`, `store`) are the footer.
+  step instead. **Trailing steps** with no ingredient, no duration, and
+  no join (`serve`, `store`) are the footer. A footer step keeps its
+  manner notes too (`then chop coarsely`).
 - **Rotation is layout**: a step cell four rows tall or taller reads
   sideways, first column included. A label longer than its rows wraps
   whole — a chip never splits — instead of stretching the rows. Two or

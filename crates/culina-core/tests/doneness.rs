@@ -284,7 +284,7 @@ fn card_puts_the_cue_before_the_full_stop() {
     let t = texts(":{rest|12-14 hours|until at least doubled} @dough at room temperature.\n");
     assert_eq!(
         t[0],
-        "rest dough at room temperature until at least doubled."
+        "rest dough at room temperature (12-14 hours) until at least doubled."
     );
 }
 
@@ -304,7 +304,7 @@ fn card_puts_the_cue_before_a_semicolon() {
     let t = texts(":{bake|40-50 min|until edges set} @pie; the center stays slightly loose.\n");
     assert_eq!(
         t[0],
-        "bake pie until edges set; the center stays slightly loose."
+        "bake pie (40-50 min) until edges set; the center stays slightly loose."
     );
 }
 
@@ -323,7 +323,7 @@ fn card_puts_the_cue_at_the_end_of_a_head_without_a_break() {
 #[test]
 fn card_puts_the_cue_after_a_bare_verb() {
     let t = texts(":mix @flour => _dough.\n:{cook|2 min|until done}\n");
-    assert_eq!(t[1], "cook until done");
+    assert_eq!(t[1], "cook (2 min) until done");
 }
 
 #[test]
@@ -343,7 +343,7 @@ fn card_html_wraps_the_cue_and_jsonld_carries_it() {
         "{html}"
     );
     let ld = culina_core::render::jsonld(&c);
-    assert_eq!(ld["recipeInstructions"][0], "rest dough until doubled.");
+    assert_eq!(ld["recipeInstructions"][0], "Rest dough until doubled.");
 }
 
 // The grid: the cue line.

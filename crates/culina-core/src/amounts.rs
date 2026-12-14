@@ -143,7 +143,8 @@ fn bucket_total(k: &Key, uses: &[Vec<Amount>]) -> Option<String> {
         let (l, h) = bounds(&a.quantity);
         lo += l;
         hi += h;
-        approx |= a.quantity.approx;
+        // A lower bound has no top, so the sum is a hedge too.
+        approx |= a.quantity.approx || a.quantity.at_least;
     }
 
     let mut ladder: Vec<Rung> = Vec::new();

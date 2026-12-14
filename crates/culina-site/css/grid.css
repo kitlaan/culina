@@ -46,6 +46,8 @@ table.culina-grid {
   display: inline-block; max-width: 18ch; white-space: normal;
   color: var(--faded, #666); font-style: italic; font-size: 12px; font-weight: 400;
 }
+/* A manner note qualifies the verb, in the author's words like the cue. */
+.culina-grid-manner { color: var(--faded, #666); font-style: italic; font-weight: 400; }
 .culina-grid-temp { color: var(--accent, #8a2a18); }
 .culina-grid-time {
   color: var(--accent, #8a2a18); border: 1px solid var(--accent, #8a2a18); border-radius: 9px;
@@ -85,7 +87,9 @@ table.culina-grid {
 .culina-grid td.culina-grid-channel.culina-grid-edge { border-right-style: solid; }
 
 .culina-grid-setup, .culina-grid-footer { text-align: center; }
-.culina-grid-setup .culina-grid-temp { color: var(--accent, #8a2a18); }
+.culina-grid-setup /* A manner note qualifies the verb, in the author's words like the cue. */
+.culina-grid-manner { color: var(--faded, #666); font-style: italic; font-weight: 400; }
+.culina-grid-temp { color: var(--accent, #8a2a18); }
 
 /* The slanted variant: shear the table so the column lines lean into a
    forward slash; rows stay level, so channels and L joins still read.

@@ -612,3 +612,131 @@ fn two_recipes_with_one_page_name_fail_loudly() {
         "{stderr}"
     );
 }
+
+// Without `json = true`, no recipes.json is written.
+#[test]
+fn json_off_writes_no_recipes_json() {
+    let dir = tmp_collection("json-off");
+    std::fs::write(
+        dir.join("a.culina"),
+        ">> title: A\n>> servings: 1\n\n:mix @salt.\n",
+    )
+    .unwrap();
+    let out = dir.join("site");
+    let (code, _, stderr) = run(&[
+        "--in",
+        dir.to_str().unwrap(),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert!(!out.join("recipes.json").exists());
+}
+
+// `json = true` writes one entry per recipe, sorted by slug, with the
+// metadata and the page's own card fragment.
+#[test]
+fn json_on_lists_each_recipe_with_its_metadata_and_card() {
+    let dir = tmp_collection("json-on");
+    std::fs::create_dir_all(dir.join("recipes/soups")).unwrap();
+    std::fs::write(
+        dir.join(".culina.toml"),
+        "[site]\ntitle = \"Box\"\njson = true\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("recipes/soups/zuppa.culina"),
+        ">> title: Zuppa\n>> servings: 4\n>> summary: A soup.\n>> author: Ted\n>> date: 2019-01-19\n\
+         >> keywords: soup, comfort\n>> keywords: winter\n>> modified: 2026-11-04\n\
+         >> image: static/photos/zuppa/bowl.jpg\n>> image: static/photos/zuppa/pot.jpg\n\n\
+         :simmer @{stock|1 l}.\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("apple.culina"),
+        ">> title: Apple\n>> servings: 1\n\n:slice @apple.\n",
+    )
+    .unwrap();
+    let out = dir.join("site");
+    let (code, _, stderr) = run(&[
+        "--in",
+        dir.to_str().unwrap(),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let text = std::fs::read_to_string(out.join("recipes.json")).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["title"], "Box", "{text}");
+    let recipes = v["recipes"].as_array().expect("recipes list");
+    let slugs: Vec<&str> = recipes
+        .iter()
+        .map(|r| r["slug"].as_str().unwrap())
+        .collect();
+    assert_eq!(slugs, ["apple", "zuppa"], "{text}");
+
+    let z = &recipes[1];
+    assert_eq!(z["path"], "recipes/soups/zuppa.culina");
+    assert_eq!(z["title"], "Zuppa");
+    assert_eq!(z["summary"], "A soup.");
+    assert_eq!(z["author"], "Ted");
+    assert_eq!(z["date"], "2019-01-19");
+    assert_eq!(z["modified"], "2026-11-04");
+    assert_eq!(
+        z["keywords"],
+        serde_json::json!(["soup", "comfort", "winter"])
+    );
+    assert_eq!(
+        z["photos"],
+        serde_json::json!([
+            "static/photos/zuppa/bowl.jpg",
+            "static/photos/zuppa/pot.jpg"
+        ])
+    );
+    // The card is the page's fragment, not a second rendering.
+    let page = std::fs::read_to_string(out.join("zuppa.html")).unwrap();
+    let html = z["html"].as_str().expect("html");
+    assert!(html.starts_with("<article"), "{html}");
+    assert!(page.contains(html), "{page}");
+    // Settings that are off leave their fields out.
+    assert!(z.get("source").is_none(), "{text}");
+    assert!(z.get("source_url").is_none(), "{text}");
+    let a = &recipes[0];
+    assert!(a.get("summary").is_none(), "{text}");
+    assert_eq!(a["keywords"], serde_json::json!([]), "{text}");
+}
+
+// With grid, source and source_link on, the entry carries the grid in its
+// card, the recipe text byte-exact, and the substituted link.
+#[test]
+fn json_carries_the_grid_source_and_source_url() {
+    let dir = tmp_collection("json-all");
+    std::fs::write(
+        dir.join(".culina.toml"),
+        "[site]\njson = true\ngrid = true\nsource = true\n\
+         source_link = \"https://example.com/box/{path}\"\n",
+    )
+    .unwrap();
+    let recipe = ">> title: A\n>> servings: 1\n\n:mix @{butter|50 g} & @{salt|1 pinch} => _dough.\n:bake _dough.\n";
+    std::fs::write(dir.join("a.culina"), recipe).unwrap();
+    let out = dir.join("site");
+    let (code, _, stderr) = run(&[
+        "--in",
+        dir.to_str().unwrap(),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let text = std::fs::read_to_string(out.join("recipes.json")).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let a = &v["recipes"][0];
+    assert!(
+        a["html"]
+            .as_str()
+            .unwrap()
+            .contains("<section class=\"culina-grid-view\">"),
+        "{text}"
+    );
+    assert_eq!(a["source"], recipe);
+    assert_eq!(a["source_url"], "https://example.com/box/a.culina");
+}

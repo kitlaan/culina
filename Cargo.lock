@@ -55,7 +55,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "culina-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "miette",
  "serde",
@@ -66,16 +66,17 @@ dependencies = [
 
 [[package]]
 name = "culina-site"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "culina-core",
  "serde",
+ "serde_json",
  "toml",
 ]
 
 [[package]]
 name = "culinafmt"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "culina-core",
 ]

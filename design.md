@@ -821,7 +821,7 @@ for the tool, not for browsing, and the root stays uncluttered. The
 visible name stays valid, so collections that started before the
 dotfile do not break. `[site]` carries generator settings (title,
 description, grid, layout, source, source_link, source_link_text,
-repository, footer), `[lexicon]` `file = "overlay.toml"` points at
+repository, footer, json), `[lexicon]` `file = "overlay.toml"` points at
 the lexicon overlay. Fields are added when real collections need them —
 the same admission discipline as the metadata registry.
 
@@ -873,6 +873,18 @@ the same admission discipline as the metadata registry.
   anything else: the tail of forges is long, and a wrong mark is worse
   than a plain one. The mark is inline SVG on `currentColor`, so each
   card sheet's link colour carries it.
+- `json = true` also writes `recipes.json` beside the index, for a site
+  that wraps the recipes in its own chrome. It holds the site's `title`
+  and `description`, and `recipes`: one entry per recipe, sorted by slug,
+  with `slug`, `path` (from the collection root), `title`, `summary`,
+  `author`, `date`, `modified`, `keywords` (the comma lists of every
+  `keywords` line, split), `photos` (as written), and `html`. `html` is
+  the page's own fragment: the card, with the grid in it when `grid` is
+  on. No page chrome is in it (no source block, no footer). Instead,
+  `source = true` adds `source` (the recipe text, byte-exact and
+  unescaped), and `source_link` adds `source_url` (the template with
+  `{path}` substituted). A field that is off or unset is left out, not
+  written empty.
 
 The filename is policy, not a lookup detail. A policy file that the
 tool does not read degrades the site without a trace, and an unread

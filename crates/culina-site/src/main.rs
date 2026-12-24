@@ -5,7 +5,7 @@
 //! `culina-*` classes; this tool only assembles pages around them. The
 //! collection owns policy through a `.culina.toml` or `culina.toml` at the
 //! input root (`[site]` title, description, source, source_link,
-//! source_link_text, repository, footer; `[lexicon] file` overlay) and
+//! source_link_text, repository, footer, json; `[lexicon] file` overlay) and
 //! theming through a `culina.css` — present means used, absent means the
 //! built-in default. With `[site] grid = true`,
 //! each page also carries its Cooking For Engineers grid, which
@@ -62,6 +62,44 @@ struct Site {
     /// Free text in the same footer, escaped.
     #[serde(default)]
     footer: Option<String>,
+    /// Also write `recipes.json`: each recipe's metadata and page
+    /// fragment, for another site to wrap in its own chrome.
+    #[serde(default)]
+    json: bool,
+}
+
+/// One `recipes.json` entry. Fields that the collection turns off, or that
+/// the recipe does not set, are left out rather than written empty.
+#[derive(serde::Serialize)]
+struct JsonRecipe {
+    slug: String,
+    path: String,
+    title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    summary: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    author: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    modified: Option<String>,
+    keywords: Vec<String>,
+    photos: Vec<String>,
+    /// The page's card fragment, with the grid in it when `grid` is on.
+    html: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_url: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+struct JsonSite<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<&'a str>,
+    recipes: Vec<JsonRecipe>,
 }
 
 const LAYOUTS: [&str; 3] = ["card", "grid", "grid-slant"];
@@ -220,6 +258,7 @@ fn run(
     }
 
     let mut index: Vec<(String, Option<String>, String)> = Vec::new();
+    let mut json: Vec<JsonRecipe> = Vec::new();
     let mut failed = false;
     for path in &recipes {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -257,7 +296,42 @@ fn run(
                 let page = page(&title, &body, &config.site, source, source_link.as_deref());
                 std::fs::write(out.join(format!("{slug}.html")), page)
                     .map_err(|e| format!("{}: {e}", out.display()))?;
-                index.push((title, model.summary.clone(), format!("{slug}.html")));
+                index.push((title.clone(), model.summary.clone(), format!("{slug}.html")));
+                if config.site.json {
+                    let rel = rel.to_string_lossy();
+                    let meta = |key: &str| {
+                        doc.meta_lines()
+                            .find(|m| m.key == key)
+                            .map(|m| m.value.clone())
+                    };
+                    json.push(JsonRecipe {
+                        path: rel.to_string(),
+                        title,
+                        summary: model.summary.clone(),
+                        author: meta("author"),
+                        date: meta("date"),
+                        modified: meta("modified"),
+                        // `keywords` is a comma list and may repeat
+                        // (design.md, metadata registry).
+                        keywords: doc
+                            .meta_lines()
+                            .filter(|m| m.key == "keywords")
+                            .flat_map(|m| m.value.split(','))
+                            .map(str::trim)
+                            .filter(|k| !k.is_empty())
+                            .map(String::from)
+                            .collect(),
+                        photos: model.photos.clone(),
+                        html: body,
+                        source: source.map(String::from),
+                        source_url: config
+                            .site
+                            .source_link
+                            .as_deref()
+                            .map(|t| t.replace("{path}", &rel)),
+                        slug,
+                    });
+                }
             }
             Err(e) => {
                 eprint!("{}", error::render(&text, &path.display().to_string(), &e));
@@ -271,6 +345,16 @@ fn run(
     index.sort_by(|a, b| a.0.cmp(&b.0));
     let html = index_page(&config.site, &index);
     std::fs::write(out.join("index.html"), html).map_err(|e| e.to_string())?;
+    if config.site.json {
+        json.sort_by(|a, b| a.slug.cmp(&b.slug));
+        let site = JsonSite {
+            title: config.site.title.as_deref(),
+            description: config.site.description.as_deref(),
+            recipes: json,
+        };
+        let text = serde_json::to_string_pretty(&site).map_err(|e| e.to_string())?;
+        std::fs::write(out.join("recipes.json"), text + "\n").map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 
@@ -550,7 +634,7 @@ The collection root may carry a policy file (.culina.toml or
 culina.toml — [site] title, description, grid = true, layout =
 \"card\" | \"grid\" | \"grid-slant\", source = true, source_link = \"url
 with {{path}}\", source_link_text = \"link text\", repository = \"url\",
-footer = \"text\"; [lexicon] file = \"overlay.toml\"),
+footer = \"text\", json = true; [lexicon] file = \"overlay.toml\"),
 a culina.css (used instead of the built-in default), and a static/
 directory copied verbatim. With grid on, a font file at
 static/fonts/AtkinsonHyperlegibleNext.woff2 is used by the grid.",

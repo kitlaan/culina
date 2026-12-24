@@ -87,7 +87,9 @@ recipes with one name in different directories fail the build. Collection policy
 at the input root (`[site]` title, description, grid, layout;
 `[lexicon]` overlay path); a `culina.css` at the root replaces the
 built-in default stylesheet. Broken recipes fail the build. A `static/`
-directory is copied verbatim.
+directory is copied verbatim. With `json = true`, it also writes
+`recipes.json`: each recipe's metadata and card fragment, for another
+site generator to wrap in its own pages.
 
 With `grid = true`, every page also carries its Cooking For Engineers
 grid, styled by `culina-grid.css`, and `layout = "grid"` (or

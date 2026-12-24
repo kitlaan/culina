@@ -98,6 +98,15 @@ in [Atkinson Hyperlegible Next](https://fonts.google.com/specimen/Atkinson+Hyper
 install it, or put the variable woff2 at
 `static/fonts/AtkinsonHyperlegibleNext.woff2`.
 
+### Releases
+
+A pushed `v*` tag publishes a GitHub release with
+`culina-<tag>-x86_64-linux-musl.tar.gz` and its `.sha256`: the three
+tools as static binaries, which run on glibc and on Alpine, and the
+culina-site sheets in `css/`. The tag must match the workspace version;
+`scripts/package-release.sh <tag>` builds the same tarball locally. The
+release notes are the annotated tag's message.
+
 ## Theming
 
 The HTML culina-site emits is semantic and unstyled, with stable
